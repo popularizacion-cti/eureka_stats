@@ -1011,10 +1011,47 @@ function renderizarComprobacion(datos, anio, divId) {
         return;
     }
 
+    // --- 1. LÓGICA DE LA LEYENDA DINÁMICA HOMOGÉNEA ---
+    const especiales = ["Callao", "Lambayeque", "Madre de Dios", "Moquegua", "Pasco", "Tumbes"];
+    const esEspecialRegion = especiales.includes(regionActiva);
+
+    let textoRegla = "";
+    let mostrarNotaEspeciales = true;
+
+    if (anio === 2019) {
+        textoRegla = "Categoría C: 2 proyectos | Categoría D: 1 proyecto.";
+        mostrarNotaEspeciales = false; // En 2019 no aplicaban regiones especiales
+    } else if (anio >= 2020 && anio <= 2023) {
+        textoRegla = `2 proyectos por Área${esEspecialRegion ? " (Por ser región especial*: 3 proyectos)" : " (Regiones especiales*: 3 proyectos)"}.`;
+    } else if (anio === 2024) {
+        textoRegla = `2 proyectos por Categoría${esEspecialRegion ? " (Por ser región especial*: 3 proyectos)" : " (Regiones especiales*: 3 proyectos)"}.`;
+    } else if (anio >= 2025) {
+        textoRegla = `Categorías D y E: 1 proyecto por Área${esEspecialRegion ? " (Por ser región especial*: 2 proyectos)" : " (Regiones especiales*: 2 proyectos)"}.`;
+    } else {
+        textoRegla = "Regla general: 2 proyectos.";
+    }
+
+    // Si no es 2019, armamos la nota de regiones especiales
+    let notaHtml = mostrarNotaEspeciales 
+        ? `<div style="font-size: 11px; color: #64748b; margin-top: 5px;">*Regiones especiales con número de plazas diferenciado: Callao, Lambayeque, Madre de Dios, Moquegua, Pasco y Tumbes.</div>` 
+        : ``;
+
+    let leyendaHtml = `
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 15px; margin-bottom: 20px; text-align: center; color: #334155; font-size: 14px;">
+            <strong style="color: #005A7C;">Normativa de Clasificación ${anio}:</strong> ${textoRegla}
+            ${notaHtml}
+            <div style="margin-top: 12px; font-weight: 600; font-size: 13px;">
+                <span style="color:#16a34a;">✅ Correcto (Alcanzó el número de plazas oficial exacto)</span> &nbsp;&nbsp;|&nbsp;&nbsp; 
+                <span style="color:#dc2626;">❌ Incumplimiento (Envió menos o excedió el número de plazas)</span>
+            </div>
+        </div>
+    `;
+
+    // --- 2. CONSTRUCCIÓN DE LA TABLA ---
     const ugels = [...new Set(datosAnio.map(d => d['IE - UGEL']))].sort((a, b) => a.localeCompare(b, 'es'));
     const categoriasAreas = [...new Set(datosAnio.map(d => d.Cat_Area))].sort();
 
-    let html = '<table class="data-table" style="text-align: center;"><thead><tr><th style="text-align: left; background-color: #001a26;">UGEL</th>';
+    let html = leyendaHtml + '<table class="data-table" style="text-align: center;"><thead><tr><th style="text-align: left; background-color: #001a26;">UGEL</th>';
     categoriasAreas.forEach(ca => {
         html += `<th>${ca}</th>`;
     });
@@ -1026,13 +1063,30 @@ function renderizarComprobacion(datos, anio, divId) {
         categoriasAreas.forEach(ca => {
             const registro = datosAnio.find(d => d['IE - UGEL'] === ugel && d.Cat_Area === ca);
             const cant = registro ? registro.Cant : 0;
+            
+            // --- 3. DETERMINACIÓN DEL NÚMERO DE PLAZAS OFICIAL SEGÚN LA NORMATIVA ---
+            let maxPermitido = 2; // Por defecto
+            
+            // Convertimos la categoría a mayúsculas para que la búsqueda sea infalible
+            const caUpper = ca.toUpperCase();
+            const esCatC = caUpper.includes("CATEGORÍA C") || caUpper.includes("CATEGORIA C") || caUpper.startsWith("C |");
+            const esCatD = caUpper.includes("CATEGORÍA D") || caUpper.includes("CATEGORIA D") || caUpper.startsWith("D |");
+
+            if (anio === 2019) {
+                if (esCatD) maxPermitido = 1;
+                else if (esCatC) maxPermitido = 2;
+            } else if (anio >= 2020 && anio <= 2024) {
+                maxPermitido = esEspecialRegion ? 3 : 2;
+            } else if (anio >= 2025) {
+                maxPermitido = esEspecialRegion ? 2 : 1;
+            }
+
             let icono = '';
             let colorStr = '';
 
-            if (cant === 1) {
+            // EVALUACIÓN BINARIA ESTRICTA
+            if (cant === maxPermitido) {
                 icono = '✅'; colorStr = '#16a34a'; 
-            } else if (cant === 2) {
-                icono = '⚠️'; colorStr = '#ea580c'; 
             } else {
                 icono = '❌'; colorStr = '#dc2626'; 
             }
